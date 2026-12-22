@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Aleina</title>
+<meta name="description" content="Fotoğraflarını piksel sanata çevir, düzenle, paletini kur.">
+<meta name="theme-color" content="#f5f8f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14211e" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Aleina">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="empty">
+
+<svg hidden>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20l1-5L16 4l4 4L9 19zM13 7l4 4"/></symbol>
+  <symbol id="i-eraser" viewBox="0 0 24 24"><path d="M9 19l-5-5L14 4l6 6-9 9zM9 9l6 6M8 20h12"/></symbol>
+  <symbol id="i-bucket" viewBox="0 0 24 24"><path d="M10 3l9 9-8 8-8-8 7-7M3 12h16M21 15v5"/></symbol>
+  <symbol id="i-picker" viewBox="0 0 24 24"><path d="M4 20v-4L13 7l4 4-9 9zM12 6l6 6M15 7l3-3 2 2-3 3"/></symbol>
+  <symbol id="i-hand" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 5L4 10l5 5M4 10h10a5 5 0 010 10h-4"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 5l5 5-5 5M20 10H10a5 5 0 000 10h4"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 12h16M12 4v16"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+  <symbol id="i-compare" viewBox="0 0 24 24"><path d="M12 3v18M9 6H4v12h5M15 6h5v12h-5"/></symbol>
+</svg>
+
+<header>
+  <h1 class="wordmark" aria-label="Aleina"></h1>
+  <div class="actions">
+    <button id="undo" class="icon" title="Geri al (Ctrl+Z)" aria-label="Geri al"><svg><use href="#i-undo"/></svg></button>
+    <button id="redo" class="icon" title="Yinele (Ctrl+Y)" aria-label="Yinele"><svg><use href="#i-redo"/></svg></button>
+    <button id="open">Fotoğraf aç</button>
+  </div>
+</header>
+
+<main>
+  <nav id="tools" aria-label="Araçlar">
+    <button class="icon" data-tool="hand" title="Taşı (H)" aria-label="Taşı"><svg><use href="#i-hand"/></svg></button>
+    <button class="icon" data-tool="pencil" title="Kalem (B)" aria-label="Kalem"><svg><use href="#i-pencil"/></svg></button>
+    <button class="icon" data-tool="eraser" title="Silgi (E)" aria-label="Silgi"><svg><use href="#i-eraser"/></svg></button>
+    <button class="icon" data-tool="bucket" title="Boya kovası (G)" aria-label="Boya kovası"><svg><use href="#i-bucket"/></svg></button>
+    <button class="icon" data-tool="picker" title="Renk seç (I)" aria-label="Renk seç"><svg><use href="#i-picker"/></svg></button>
+    <button id="brush" class="icon" title="Fırça boyutu ([ ve ])" aria-label="Fırça boyutu">1px</button>
+  </nav>
+
+  <section id="stage">
+    <canvas id="view" aria-label="Piksel çizim alanı"></canvas>
+    <div id="viewtools">
+      <button id="compare" class="icon" title="Orijinali görmek için basılı tut" aria-label="Orijinali görmek için basılı tut"><svg><use href="#i-compare"/></svg></button>
+      <button id="grid" class="icon" title="Izgara" aria-label="Izgara" aria-pressed="false"><svg><use href="#i-grid"/></svg></button>
+      <button id="fit" class="icon" title="Ekrana sığdır (0)" aria-label="Ekrana sığdır"><svg><use href="#i-fit"/></svg></button>
+    </div>
+    <div id="busy" role="status" hidden>Dönüştürülüyor…</div>
+    <div id="welcome">
+      <div class="wordmark big" aria-hidden="true"></div>
+      <p>Fotoğrafını piksel sanata çevir, sonra piksel piksel düzenle.</p>
+      <button id="open2" class="primary">Fotoğraf seç</button>
+      <p class="hint">Sürükleyip bırakabilir veya yapıştırabilirsin. Fotoğrafın cihazından çıkmaz.</p>
+    </div>
+  </section>
+
+  <div id="strip" aria-label="Palet renkleri"></div>
+
+  <aside>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="convert">Piksel</button>
+      <button role="tab" data-tab="photo">Fotoğraf</button>
+      <button role="tab" data-tab="palette">Palet</button>
+      <button role="tab" data-tab="export">Kaydet</button>
+    </div>
+
+    <div class="panel" data-panel="convert" role="tabpanel">
+      <div class="chips" id="styles"></div>
+      <div data-sliders="convert"></div>
+      <label class="row">Noktalama
+        <select data-key="dither">
+          <option value="none">Yok</option>
+          <option value="bayer">Desenli</option>
+          <option value="fs">Dağınık</option>
+        </select>
+      </label>
+      <div data-sliders="dither"></div>
+    </div>
+
+    <div class="panel" data-panel="photo" role="tabpanel">
+      <div class="buttons">
+        <button id="crop">Kırp</button>
+        <button id="rotate">Döndür</button>
+        <button id="flip">Aynala</button>
+      </div>
+      <label class="row">Otomatik ton <input type="checkbox" data-key="autotone"></label>
+      <div data-sliders="photo"></div>
+      <button id="resetPhoto">Ayarları sıfırla</button>
+    </div>
+
+    <div class="panel" data-panel="palette" role="tabpanel">
+      <label class="row">Palet <select data-key="palette" id="paletteSelect"></select></label>
+      <div data-sliders="palette"></div>
+      <div id="swatches"></div>
+      <div id="colorEdit">
+        <input type="color" id="colorInput" aria-label="Seçili rengi değiştir">
+        <input type="text" id="hexInput" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Renk kodu">
+        <span id="usage"></span>
+      </div>
+      <p class="hint">Bir rengi değiştirdiğinde o renkteki bütün pikseller birlikte değişir.</p>
+      <div class="buttons">
+        <button id="addColor">Renk ekle</button>
+        <button id="delColor">Rengi sil</button>
+      </div>
+      <div class="buttons">
+        <button id="importPal">Palet yükle</button>
+        <button id="exportPal">Palet indir</button>
+      </div>
+    </div>
+
+    <div class="panel" data-panel="export" role="tabpanel">
+      <label class="row">Büyütme
+        <select id="scale">
+          <option value="1">1× (gerçek boyut)</option>
+          <option value="4">4×</option>
+          <option value="8" selected>8×</option>
+          <option value="16">16×</option>
+        </select>
+      </label>
+      <p class="hint" id="outSize"></p>
+      <button id="save" class="primary">PNG olarak indir</button>
+      <button id="share" hidden>Paylaş</button>
+      <button id="install" hidden>Uygulamayı yükle</button>
+    </div>
+  </aside>
+</main>
+
+<dialog id="cropDialog" aria-label="Fotoğrafı kırp">
+  <div class="chips" id="ratios"></div>
+  <canvas id="cropCanvas"></canvas>
+  <div class="buttons">
+    <button id="cropCancel">Vazgeç</button>
+    <button id="cropApply" class="primary">Kırp</button>
+  </div>
+</dialog>
+
+<div id="toast" role="status" hidden><span></span><button></button></div>
+<input type="file" id="file" accept="image/*" hidden>
+<input type="file" id="palFile" accept=".hex,.txt,.gpl,text/plain" hidden>
+<script src="js/app.js"></script>
+</body>
+</html>

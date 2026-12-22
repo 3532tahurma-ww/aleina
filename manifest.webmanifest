@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "Aleina",
+  "short_name": "Aleina",
+  "description": "Fotoğraflarını piksel sanata çevir, düzenle, paletini kur.",
+  "lang": "tr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#14211e",
+  "theme_color": "#14211e",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
