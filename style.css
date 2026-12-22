@@ -108,6 +108,7 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--accent); }
 .buttons { display: flex; gap: 6px; }
 .buttons button { flex: 1; padding: 0 6px; }
 
+#cutoutTools { display: flex; flex-direction: column; gap: 8px; }
 #swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); }
 #swatches .swatch { height: 36px; }
 #colorEdit { display: flex; align-items: center; gap: 8px; }

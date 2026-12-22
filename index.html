@@ -76,6 +76,15 @@
 
     <div class="panel" data-panel="convert" role="tabpanel">
       <div class="chips" id="styles"></div>
+      <label class="row">Yalnızca karakter (arka planı sil) <input type="checkbox" data-key="cutout"></label>
+      <div id="cutoutTools" hidden>
+        <p class="hint">Yanlış ayrılan yer varsa aracı seçip resimde üstünü çiz.</p>
+        <div class="buttons">
+          <button data-tool="keep">Karaktere ekle</button>
+          <button data-tool="drop">Arka plan yap</button>
+        </div>
+        <button id="resetHints">Düzeltmeleri sıfırla</button>
+      </div>
       <div data-sliders="convert"></div>
       <label class="row">Noktalama
         <select data-key="dither">

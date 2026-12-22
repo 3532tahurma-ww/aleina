@@ -1,6 +1,7 @@
 // Pixel art conversion worker. All colour math runs in Oklab so that
 // "closest colour" matches what the eye sees.
 'use strict';
+importScripts('cutout.js');
 
 const LIN = new Float32Array(256);
 for (let i = 0; i < 256; i++) {
@@ -387,10 +388,18 @@ function removeOrphans(idx, w, h, level, dist, features) {
   }
 }
 
+let maskCache = { rev: -1, mask: null };
+
 self.onmessage = ({ data }) => {
   const { id, w, h, s, opts } = data;
   try {
-    const reduced = reduceCells(new Uint8ClampedArray(data.buf), w, h, s, opts.detail / 100);
+    const rgba = new Uint8ClampedArray(data.buf);
+    if (data.seg) {
+      const { rev, w: mw, h: mh, buf, hints } = data.seg;
+      if (maskCache.rev !== rev) maskCache = { rev, mask: cutout(new Uint8ClampedArray(buf), mw, mh, hints) };
+      applyMask(rgba, w * s, h * s, maskCache.mask, mw, mh);
+    }
+    const reduced = reduceCells(rgba, w, h, s, opts.detail / 100);
     const alpha = reduced.alpha;
     adjustTone(reduced.cells, reduced.mean, alpha, opts);
     const face = opts.face / 100;

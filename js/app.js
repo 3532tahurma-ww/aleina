@@ -11,7 +11,7 @@ const MAX_COLORS = 128;
 const DEFAULTS = {
   size: 160, colors: 32, palette: 'auto', face: 70, detail: 50, smooth: 35, sharpen: 30, outline: 0,
   cleanup: 1, dither: 'none', ditherAmt: 60,
-  autotone: true, bright: 0, contrast: 0, sat: 10, warm: 0,
+  cutout: false, autotone: true, bright: 0, contrast: 0, sat: 10, warm: 0,
 };
 const PHOTO_KEYS = ['autotone', 'bright', 'contrast', 'sat', 'warm'];
 
@@ -44,6 +44,8 @@ const STYLES = {
 
 const PALETTES = {
   portrait: ['Portre 24', '1b1420 3a2430 5e3440 8a4a4c b06a5c cf8f78 e6b299 f6d3bd fdebdc 7a2f45 b8475c e07a80 4a3324 7a5433 ab8048 d6ad68 f0d69a 26343f 4a6470 84a0a6 c3d1cf 3f4a35 7c8a5c ffffff'],
+  // Hand-picked to evoke the game's look; there is no official published palette.
+  stardew: ['Stardew Valley tarzı', '17131c 2a2530 403a46 151152 2b2350 3b2a5c 5b2b2a 6b3710 8a4b1f b5672c dda059 f2c077 ffe2a8 fff6d8 8c4a3c c9785a eea882 ffd0ae b52121 e0503a f28a3c ffd921 1f4a3a 2f7a3a 5aa83a 9bd048 d6e86a 1f5f8b 2f93c8 59c9f1 b5ecf5 6a3d8f a765b8 e08cb8 5a5568 948ea0 cfc8c8'],
   pico8: ['PICO-8', '000000 1d2b53 7e2553 008751 ab5236 5f574f c2c3c7 fff1e8 ff004d ffa300 ffec27 00e436 29adff 83769c ff77a8 ffccaa'],
   sweetie: ['Sweetie 16', '1a1c2c 5d275d b13e53 ef7d57 ffcd75 a7f070 38b764 257179 29366f 3b5dc9 41a6f6 73eff7 f4f4f4 94b0c2 566c86 333c57'],
   endesga: ['Endesga 32', 'be4a2f d77643 ead4aa e4a672 b86f50 733e39 3e2731 a22633 e43b44 f77622 feae34 fee761 63c74d 3e8948 265c42 193c3e 124e89 0099db 2ce8f5 ffffff c0cbdc 8b9bb4 5a6988 3a4466 262b44 181425 ff0044 68386c b55088 f6757a e8b796 c28569'],
@@ -62,6 +64,8 @@ let doc = null;            // { w, h, pix, pal: [{ base, color }] }
 let active = 0, tool = 'hand', brush = 1, showGrid = false, comparing = false;
 let touched = false;       // hand edits since the last conversion
 let undoStack = [], redoStack = [];
+let hints = null;          // { w, h, data } cutout corrections: 1 = person, 2 = background
+let segRev = 0;            // bumped whenever the cutout must be recomputed
 
 const view = { scale: 1, x: 0, y: 0 };
 const canvas = $('#view'), ctx = canvas.getContext('2d');
@@ -132,14 +136,26 @@ function rotatedPhoto() {
 }
 
 function buildSource() {
+  source = croppedPhoto();
+  clearHints();
+}
+
+function clearHints() {
+  const k = 192 / Math.max(source.width, source.height);
+  const w = Math.max(1, Math.round(source.width * k)), h = Math.max(1, Math.round(source.height * k));
+  hints = { w, h, data: new Uint8Array(w * h) };
+  segRev++;
+}
+
+function croppedPhoto() {
   const full = rotatedPhoto();
   const r = geom.crop;
-  if (!r) { source = full; return; }
+  if (!r) return full;
   const c = document.createElement('canvas');
   c.width = Math.max(8, Math.round(r.w * full.width));
   c.height = Math.max(8, Math.round(r.h * full.height));
   c.getContext('2d').drawImage(full, -Math.round(r.x * full.width), -Math.round(r.y * full.height));
-  source = c;
+  return c;
 }
 
 /* ---------- Conversion ---------- */
@@ -157,17 +173,22 @@ function requestConvert() {
   const w = Math.max(1, Math.round(source.width * k));
   const h = Math.max(1, Math.round(source.height * k));
   const s = clamp(Math.floor(1024 / S.size), 4, 10);
-  const c = document.createElement('canvas');
-  c.width = w * s; c.height = h * s;
-  const g = c.getContext('2d', { willReadFrequently: true });
-  g.imageSmoothingQuality = 'high';
-  g.drawImage(source, 0, 0, c.width, c.height);
-  const buf = g.getImageData(0, 0, c.width, c.height).data.buffer;
+  const buf = samplePixels(w * s, h * s);
+  const seg = S.cutout ? { rev: segRev, w: hints.w, h: hints.h, buf: samplePixels(hints.w, hints.h), hints: hints.data } : null;
 
   let fixed = null;
   if (S.palette === 'custom' && doc) fixed = doc.pal.map(p => hexToRgb(p.base));
   else if (PALETTES[S.palette]) fixed = parseHexList(PALETTES[S.palette][1]).map(hexToRgb);
-  worker.postMessage({ id: ++jobId, w, h, s, buf, opts: { ...S, fixed } }, [buf]);
+  worker.postMessage({ id: ++jobId, w, h, s, buf, seg, opts: { ...S, fixed } }, [buf]);
+}
+
+function samplePixels(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(source, 0, 0, w, h);
+  return g.getImageData(0, 0, w, h).data.buffer;
 }
 
 function finishJob() {
@@ -257,8 +278,16 @@ function drawNow() {
   }
   ctx.fillStyle = checker();
   ctx.fillRect(x, y, w, h);
+  const hinting = tool === 'keep' || tool === 'drop';
+  if (hinting && source) { // show what was removed, so it can be painted back
+    ctx.imageSmoothingEnabled = true;
+    ctx.globalAlpha = 0.4;
+    ctx.drawImage(source, x, y, w, h);
+    ctx.globalAlpha = 1;
+  }
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(art, x, y, w, h);
+  if (hinting) ctx.drawImage(hintOverlay(), x, y, w, h);
   if (showGrid && view.scale >= 5) {
     ctx.beginPath();
     for (let i = 0; i <= doc.w; i++) { const p = Math.round(x + i * w / doc.w) + 0.5; ctx.moveTo(p, y); ctx.lineTo(p, y + h); }
@@ -267,6 +296,15 @@ function drawNow() {
     ctx.lineWidth = 1;
     ctx.stroke();
   }
+}
+
+function hintOverlay() {
+  const c = document.createElement('canvas');
+  c.width = hints.w; c.height = hints.h;
+  const img = new ImageData(hints.w, hints.h), px = new Uint32Array(img.data.buffer);
+  hints.data.forEach((v, i) => { if (v) px[i] = v === 1 ? 0x8c50c828 : 0x8c3c28e6; }); // ABGR green / red
+  c.getContext('2d').putImageData(img, 0, 0);
+  return c;
 }
 
 let checkerPattern;
@@ -310,6 +348,7 @@ new ResizeObserver(() => { resizeView(); if (doc) fitView(); }).observe($('#stag
 /* ---------- Editing tools ---------- */
 
 let stroke = null;       // { last: [x, y] } while drawing
+let hintStroke = null;   // { last, before } while marking person/background
 let panFrom = null;
 const pointers = new Map();
 let pinch = null, spaceDown = false;
@@ -356,9 +395,27 @@ function floodFill(x, y, value) {
   return true;
 }
 
+function markHint(from, to) {
+  const k = hints.w / (doc.w * view.scale); // screen pixels to hint cells
+  const r = Math.max(0.7, 11 * k), value = tool === 'keep' ? 1 : 2;
+  const steps = Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) * k) + 1;
+  for (let i = 0; i <= steps; i++) {
+    const cx = (from[0] + (to[0] - from[0]) * i / steps - view.x) * k;
+    const cy = (from[1] + (to[1] - from[1]) * i / steps - view.y) * k;
+    for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(hints.h - 1, cy + r); y++)
+      for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(hints.w - 1, cx + r); x++)
+        if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) <= r) hints.data[y * hints.w + x] = value;
+  }
+  draw();
+}
+
 function useTool(pt) {
-  const [x, y] = toPixel(pt);
-  if (tool === 'pencil' || tool === 'eraser') {
+  if (tool === 'keep' || tool === 'drop') {
+    hintStroke = { last: pt, before: hints.data.slice() };
+    markHint(pt, pt);
+    return;
+  }
+  const [x, y] = toPixel(pt);  if (tool === 'pencil' || tool === 'eraser') {
     pushUndo();
     stroke = { last: [x, y] };
     stamp(x, y, tool === 'eraser' ? EMPTY : active);
@@ -386,6 +443,7 @@ canvas.addEventListener('pointerdown', e => {
   if (pointers.size === 2) {
     // A second finger means zoom: take back whatever the first finger just drew.
     if (stroke) { doc.pix = undoStack.pop().pix; stroke = null; paintArt(); draw(); }
+    if (hintStroke) { hints.data = hintStroke.before; hintStroke = null; draw(); }
     panFrom = null;
     pinch = pinchState();
   } else if (pointers.size === 1) {
@@ -411,6 +469,9 @@ canvas.addEventListener('pointermove', e => {
   } else if (panFrom) {
     view.x += pt[0] - panFrom[0]; view.y += pt[1] - panFrom[1];
     panFrom = pt; draw();
+  } else if (hintStroke) {
+    markHint(hintStroke.last, pt);
+    hintStroke.last = pt;
   } else if (stroke) {
     const [x, y] = toPixel(pt);
     if (x === stroke.last[0] && y === stroke.last[1]) return;
@@ -425,6 +486,7 @@ function endPointer(e) {
   if (pointers.size < 2) pinch = null;
   if (!pointers.size) {
     panFrom = null;
+    if (hintStroke) { hintStroke = null; segRev++; requestConvert(); }
     if (stroke) { stroke = null; markEdited(); }
   }
 }
@@ -439,6 +501,7 @@ function setTool(name) {
   tool = name;
   $$('[data-tool]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tool === name));
   canvas.style.cursor = name === 'hand' ? 'grab' : 'crosshair';
+  draw();
 }
 $$('[data-tool]').forEach(b => { b.onclick = () => setTool(b.dataset.tool); });
 
@@ -584,6 +647,8 @@ function syncControls() {
     el.disabled = !on;
     el.parentElement.classList.toggle('off', !on);
   };
+  $('#cutoutTools').hidden = !S.cutout;
+  if (!S.cutout && (tool === 'keep' || tool === 'drop')) setTool('hand');
   enable('colors', S.palette === 'auto');
   enable('ditherAmt', S.dither !== 'none');
   enable('cleanup', S.dither === 'none');
@@ -621,6 +686,8 @@ $('#compare').onpointerup = $('#compare').onpointercancel = () => compare(false)
 $('#compare').onkeydown = e => { if (e.key === ' ' || e.key === 'Enter') compare(true); };
 $('#compare').onkeyup = $('#compare').onblur = () => compare(false);
 $('#compare').oncontextmenu = e => e.preventDefault();
+
+$('#resetHints').onclick = () => { clearHints(); draw(); requestConvert(); };
 
 function geometryChanged() { buildSource(); requestConvert(); }
 $('#rotate').onclick = () => {
@@ -792,7 +859,7 @@ function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNo
 function saveNow() {
   clearTimeout(saveTimer); saveTimer = 0;
   if (!doc || !photoBlob) return;
-  idb('readwrite', st => st.put({ photoBlob, geom, settings: S, doc, touched }, 'last'))
+  idb('readwrite', st => st.put({ photoBlob, geom, settings: S, doc, touched, hints }, 'last'))
     .catch(err => console.warn('Autosave failed', err));
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden && saveTimer) saveNow(); });
@@ -810,6 +877,7 @@ async function restoreLast() {
     doc = last.doc;
     touched = last.touched;
     buildSource();
+    if (last.hints) hints = last.hints;
     document.body.classList.remove('empty');
     syncControls();
     resizeView(); fitView(); refresh();
